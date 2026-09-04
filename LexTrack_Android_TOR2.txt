@@ -1,0 +1,686 @@
+LEXTRACK — ТЕХНІЧНЕ ЗАВДАННЯ НА РОЗРОБКУ ANDROID-ДОДАТКУ
+Версія документа: 1.0 · Дизайн-система: V3 (Light theme, Pantone 7459C/444C)
+Призначення: цей файл — повний вхідний бриф для AI-моделі/розробника в Android Studio.
+
+════════════════════════════════════════════════════════════════
+1. ОПИС ПРОДУКТУ
+════════════════════════════════════════════════════════════════
+
+LexTrack — мобільний застосунок для юридичного супроводу, що з'єднує
+адвокатське бюро та його клієнтів у єдиному цифровому каналі.
+
+Дві ролі в одному застосунку (розділяються після Login за полем
+user.role у Firestore):
+
+  • АДМІНІСТРАТОР (юрист) — керує клієнтами, справами, рахунками,
+    веде чат з кожним клієнтом.
+  • КЛІЄНТ — відстежує свої справи, перевірки, документи, рахунки,
+    спілкується з адвокатом у чаті.
+
+Мова інтерфейсу: виключно українська. Тон — офіційно-стриманий,
+без емоційного забарвлення, звертання на "Ви". Без маркетингового
+жаргону, без емодзі в тексті (окрім функціональних іконок-емодзі,
+див. розділ 7).
+
+════════════════════════════════════════════════════════════════
+2. ТЕХНІЧНИЙ СТЕК
+════════════════════════════════════════════════════════════════
+
+  Мова:             Kotlin (100%, без Java-файлів)
+  UI framework:     Jetpack Compose (Material 3)
+  Мін. SDK:         API 26 (Android 8.0)
+  Цільовий SDK:     останній стабільний на момент розробки
+  Архітектура:      MVVM
+                      • ViewModel + StateFlow/UiState на кожен екран
+                      • Repository-шар над Firebase
+                      • Sealed class для UiState (Loading/Success/Error)
+  Навігація:        Navigation Compose
+                      • NavHost на верхньому рівні (Login → RoleGraph)
+                      • Nested navigation: окремий граф для Client-ролі,
+                        окремий для Admin-ролі
+                      • Bottom navigation permanent для кожної ролі
+  DI:               Hilt (рекомендовано) або manual DI — на розсуд
+                      виконавця, але без сервіс-локаторів у Composable
+  Backend:          Firebase
+                      • firebase-auth (Phone Authentication)
+                      • firebase-firestore (дані: клієнти, справи,
+                        документи, рахунки, перевірки, чати)
+                      • firebase-storage (файли документів, скани)
+                      • firebase-messaging (push-сповіщення)
+  Асинхронність:    Kotlin Coroutines + Flow
+  Зображення:       Coil (завантаження, кешування)
+  Дата/час:         kotlinx-datetime або java.time (desugaring),
+                      локалізація дат — українська
+  Тема:             Material3, dynamic color ВИМКНЕНО — фіксована
+                      кастомна ColorScheme (див. розділ 3)
+  Мінімальний hit-target: 44dp на всі інтерактивні елементи
+
+════════════════════════════════════════════════════════════════
+3. ДИЗАЙН-ТОКЕНИ
+════════════════════════════════════════════════════════════════
+Джерело: colors_and_type.css / design/tokens.json (v3.0.0, light theme).
+Перенести 1:1 у Color.kt, Type.kt, Shape.kt, Dimens.kt — без хардкоду
+hex-значень у Composable-файлах.
+
+3.1 Кольори бренду
+  Primary   (Pantone 7459C):  #2A8FA8
+  Primary Light:               #4FA9BF
+  Primary Dark:                #1F6F84
+  Primary Muted (12% alpha):   #2A8FA8 @ 12%
+  Primary Hover (6% alpha):    #2A8FA8 @ 6%
+
+  Secondary (Pantone 444C):    #7C8084
+  Secondary Light:             #9DA1A4
+  Secondary Dark:              #5C6164
+  Secondary Muted (12% alpha): #7C8084 @ 12%
+
+3.2 Семантичні кольори (приглушені, під бренд)
+  Success:  #4A9B6E   Success Dark: #366E4F   Success Bg (10%): #4A9B6E@10%
+  Warning:  #C28B3C   Warning Dark: #8C622A   Warning Bg (10%): #C28B3C@10%
+  Danger:   #B84545   Danger Dark:  #8A3232   Danger Bg (10%):  #B84545@10%
+  Info:     #3D7AA8   Info Dark:    #2A567A   Info Bg (10%):    #3D7AA8@10%
+
+3.3 Нейтральна шкала (Cool Light, 11 кроків)
+  0: #FFFFFF   50: #F8F9FA   100: #F1F3F4   200: #E4E7E9
+  300: #C9CDD0 400: #9DA1A4  500: #7C8084   600: #5C6164
+  700: #424649 800: #2C2F31  900: #1B1D1F   1000: #0F1011
+
+3.4 Поверхні (світла тема)
+  Background (сторінка):        #FFFFFF
+  Surface base (поля вводу):    #F8F9FA
+  Surface raised (картки):      #FFFFFF
+  Surface sunken (hover/alt):   #F1F3F4
+  Surface overlay (модалки):    #0F1011 @ 40%
+  Surface inverse:              #1B1D1F
+
+3.5 Межі (borders)
+  Subtle:  #E4E7E9   Default: #C9CDD0   Strong: #9DA1A4
+  Focus:   = Primary (#2A8FA8)
+
+3.6 Текст
+  Primary:    #1B1D1F
+  Secondary:  #5C6164
+  Tertiary:   #7C8084
+  Disabled:   #9DA1A4
+  Inverse:    #FFFFFF
+  Accent:     = Primary
+  Link:       = Info (#3D7AA8)
+
+3.7 Типографія
+  Шрифт: системний sans-serif (Roboto за замовчуванням Android;
+  якщо буде додано кастомний шрифт — підключити через
+  Font Family у Type.kt, зберігши той самий ритм розмірів).
+
+  Шкала (sp):  xs=11 · sm=12 · base=14 · md=16 · lg=18 ·
+               xl=22 · 2xl=28 · 3xl=34
+  Ваги:        regular=400 · medium=500 · semibold=600 ·
+               bold=700 · black=800
+  Line-height: tight=1.2 · snug=1.3 · normal=1.5 · relaxed=1.625
+  Letter-spacing: tight=-0.3 · normal=0 · wide=+0.5 · wider=+1.2
+
+  Семантичні ролі (типографічна шкала для MaterialTheme.typography):
+    H1  → 28sp / bold(700) / letterSpacing +0.5 / lineHeight tight
+    H2  → 22sp / semibold(600) / letterSpacing +0.5 / lineHeight snug
+    H3  → 18sp / semibold(600) / lineHeight normal
+    Body→ 14sp / regular(400) / lineHeight normal
+    Caption → 12sp / regular / color=Secondary
+    Label   → 11sp / semibold / UPPERCASE / letterSpacing +1.2 /
+              color=Primary (для заголовків секцій типу "АКТИВНІ СПРАВИ")
+    Mono    → 12sp / monospace (для телефонів, номерів справ)
+
+3.8 Spacing (базова одиниця 4dp)
+  Шкала: 4 · 8 · 12 · 16 · 20 · 24 · 32 · 40 · 48 · 64 dp
+  Стандартний padding екрану: 16dp
+  Стандартний gap між картками: 12–16dp
+
+3.9 Радіуси кутів
+  none=0 · sm=6dp (бейджі/теги) · md=10dp (кнопки/поля вводу,
+  дефолт) · lg=16dp (великі поверхні) · xl=24dp (модалки) ·
+  full=пігулка (avatars, pill-кнопки)
+  Картки використовують 12dp (проміжне значення між md і lg).
+
+3.10 Тіні / elevation
+  Дуже м'які, світла тема:
+    level 0 → elevation 0dp (без тіні, розділювачі)
+    level 1 → elevation 1dp (картки, списки) — ДЕФОЛТ для LexCard
+    level 2 → elevation 3dp (дропдауни, hover-стан інтерактивних карток)
+    level 3 → elevation 8dp (модалки, оверлеї)
+  Композиція тіні: колір тіні #0F1011, дуже низька opacity (5–10%).
+  Ніколи не використовувати важкі/темні тіні — вони виглядають дешево.
+
+3.11 Стани взаємодії
+  Hover/press:  для кнопок filled — затемнення на один тон (Dark-варіант
+                кольору); для ghost/secondary — легкий tint-фон (hover @ 6%)
+  Disabled:     opacity 0.4 на весь контрол, без додаткової зміни кольору
+  Focus (input): рамка кольору Primary + м'яка тінь-обведення
+                (box-shadow еквівалент: 3dp кільце Primary @ 20% alpha)
+  Анімації:     мінімалістичні, ease-out, 150–200ms. Без bounce/spring
+                ефектів у звичному UI (тільки за потреби для чогось типу
+                pull-to-refresh).
+
+════════════════════════════════════════════════════════════════
+4. КОМПОНЕНТИ (Composable) — ui/components/
+════════════════════════════════════════════════════════════════
+Кожен компонент — окремий reusable Composable-файл. Хардкод кольорів
+у самих компонентах заборонено — тільки через MaterialTheme/токени.
+
+4.1 LexButton
+    Варіанти: filled (Primary, білий текст) · secondary (Pantone 444C,
+    білий текст) · ghost (прозорий фон, обведення+текст Primary) ·
+    danger (Danger, білий текст)
+    Розміри: normal (padding 11×24dp) · small (padding 7×14dp)
+    Стани: default / pressed (темніший тон) / disabled (opacity 0.4)
+    Форма: radius md (10dp), fillMaxWidth за замовчуванням
+
+4.2 LexInput (OutlinedTextField-based)
+    Фон: Surface base (#F8F9FA), рамка Border subtle (#E4E7E9)
+    Фокус: фон стає #FFFFFF, рамка → Primary, кільце-тінь
+    Помилка: рамка → Danger, текст помилки під полем (12sp, Danger)
+    Підтримка: placeholder, value, onValueChange, keyboardType,
+    isError, errorText, leadingIcon (опційно)
+
+4.3 LexBadge (статус-бейдж)
+    Крапка-індикатор (6dp) + текст (11sp semibold), pill-контейнер
+    з кольоровим фоном (10–14% alpha відповідного семантичного кольору)
+    ПРАВИЛО: НІКОЛИ тільки колір без тексту — accessibility (color-independence)
+    Мапа статусів:
+      "Розглядається" → Primary/PrimaryMuted
+      "Очікує рішення" → Warning/WarningBg
+      "Вирішено"       → Success/SuccessBg
+      "active"/"paid"  → Success/SuccessBg
+      "pending"        → Warning/WarningBg
+      "overdue"/"critical" → Danger/DangerBg
+      "new"            → Info/InfoBg
+      "Архів"/інше     → Secondary/SecondaryMuted
+
+4.4 LexCard
+    Фон #FFFFFF, рамка #E4E7E9, radius 12dp, padding 16dp,
+    elevation 1dp (level 1). Опційно onClick → elevation піднімається
+    до level 2 при натисканні (interaction feedback).
+
+4.5 LexAlertBanner
+    Ліва кольорова смуга 3dp (border-start), приглушений фон (10% alpha),
+    текст формату "**Лід:** деталі" + стрілка "→" праворуч.
+    Типи: danger / warning / brand(Primary) / success / info
+
+4.6 LexStatCard
+    Іконка (емодзі або vector, 24sp) зверху, велике число (22sp bold)
+    по центру, підпис (12sp Secondary) знизу. Використовується в Row
+    по 3 картки з gap 8–12dp (дашборди).
+
+4.7 LexAvatar
+    Коло з інціалами імені (2 літери, uppercase), білий текст, фон —
+    Primary (за замовч.) або Secondary (альт-варіант для розрізнення).
+    Розміри: 28 / 40 / 56 / 80 dp з пропорційним розміром тексту.
+
+4.8 LexProgressBar
+    Тонка лінійна смуга (6dp висота), фон Surface sunken, заповнення —
+    Primary (або Secondary для альт), radius 3dp, анімоване заповнення.
+
+4.9 LexChatBubble
+    "Моє" повідомлення: фон Primary, білий текст, вирівняне праворуч,
+    заокруглені кути крім нижнього-правого (4dp там).
+    "Їхнє" повідомлення: біла картка з рамкою #E4E7E9 + легка тінь,
+    вирівняне ліворуч, заокруглені кути крім нижнього-лівого.
+
+4.10 LexBottomNav
+    Material3 NavigationBar. Клієнт: 4 таби (Головна/Справи/Чат/Профіль).
+    Адміністратор: 3 таби (Панель/Клієнти/Чати). Активна іконка —
+    Primary колір, неактивна — Text tertiary. Іконки з підписом (10sp).
+
+4.11 LexSectionLabel
+    Текст у стилі Label (11sp semibold UPPERCASE, letterSpacing +1.2,
+    колір Primary). Використовується як заголовок секції над списком
+    карток ("АКТИВНІ СПРАВИ", "ШВИДКИЙ ДОСТУП").
+
+4.12 LexFilterTabs
+    Горизонтальний ряд toggle-кнопок (pill, radius 10dp), активна —
+    заповнена Primary з білим текстом, неактивні — прозорі з рамкою
+    Border subtle і текстом Secondary.
+
+════════════════════════════════════════════════════════════════
+5. СТРУКТУРА ЕКРАНІВ
+════════════════════════════════════════════════════════════════
+
+5.1 СПІЛЬНІ ЕКРАНИ
+
+  LoginScreen
+    Лого (знак + текст "LexTrack") зверху центровано.
+    Крок 1: поле вводу номера телефону (+380...), валідація формату,
+      кнопка "Надіслати код" (LexButton filled).
+    Крок 2 (після успішної відправки SMS): поле вводу коду (4-8 цифр),
+      кнопка "Підтвердити", посилання "← Змінити номер" (текстова
+      кнопка, повертає на крок 1).
+    Помилки показуються під відповідним полем червоним текстом.
+    Інтеграція: FirebaseAuth PhoneAuthProvider — onCodeSent зберігає
+    verificationId, підтвердження коду через PhoneAuthCredential.
+
+  ChatScreen
+    AppBar: кнопка "назад" + заголовок ("Чат з адвокатом" / ім'я клієнта
+    для адмін-версії).
+    Список повідомлень (LazyColumn, reverseLayout або scroll-to-bottom
+    при новому повідомленні) з LexChatBubble.
+    Поле вводу знизу (LexInput placeholder "Повідомлення...") +
+    кругла кнопка відправки (Primary фон, іконка "↑" або send).
+    Дані: Firestore колекція messages (chatId, senderId, text, timestamp).
+
+5.2 РОЛЬ "КЛІЄНТ" — Bottom nav: Головна / Справи / Чат / Профіль
+
+  ClientDashboard (Головна)
+    Привітання: "Привіт, {ім'я} 👋" (28sp bold).
+    Alert-банери (LexAlertBanner), показуються умовно за даними:
+      • danger: "Критично: перевірка [орган] — потрібна реакція"
+      • brand:  "Нагадування: засідання [дата]"
+      • warning:"Увага: неоплачено рахунків на ₴[сума]"
+    Ряд 3 stat-карток: Справи / Перевірки / Рахунки (кількість).
+    Секція "ШВИДКИЙ ДОСТУП" — сітка 3 колонки, 6 кнопок з
+    емодзі-іконками (див. розділ 7), навігація на відповідний екран.
+    Секція "АКТИВНІ СПРАВИ" — список LexCard (до 3 останніх активних
+    справ), клік → CaseDetail.
+
+  MyCases (Справи)
+    Поле пошуку зверху (LexInput, placeholder "Пошук за назвою,
+    номером, судом...").
+    Список карток справ: назва (15sp semibold), суд+номер справи
+    (12sp Secondary), дата засідання (12sp Secondary, якщо є),
+    LexBadge статусу, LexProgressBar прогресу виконання.
+    Клік на картку → CaseDetail.
+
+  CaseDetail
+    AppBar з кнопкою назад + назва справи.
+    Метадані: суд, номер справи, LexBadge статусу, категорія, інстанція.
+    Секція "ПРОГРЕС": LexProgressBar + текст "%N виконано".
+    Секція "ХРОНОЛОГІЯ ПОДІЙ": список карток подій (дата+час 12sp
+    Primary bold, актор 12sp Secondary semibold, текст події 14sp).
+    Кнопка "Документи справи" (ghost) знизу → перехід до документів,
+    відфільтрованих за справою.
+
+  MyDocuments (з Головної, не окремий таб)
+    Список рядків документів: іконка файлу (папка/PDF-іконка або
+    емодзі 📄) + назва файлу + розмір + дата, шеврон праворуч.
+    Клік → відкриття/перегляд PDF (можна через зовнішній viewer intent
+    або вбудований PDF renderer).
+
+  MyInvoices (з Головної, не окремий таб)
+    Картка-підсумок "ДО СПЛАТИ" з великою сумою (28sp bold).
+    LexFilterTabs: Всі / Очікують / Оплачено / Прострочено.
+    Список карток рахунків: назва послуги, номер+дата, LexBadge
+    статусу, сума у форматі "₴[сума]" (16sp bold Primary).
+
+  Profile (Профіль, таб)
+    Аватар (LexAvatar, size 56) + ім'я + телефон.
+    Кнопка "Вийти" (ghost) → logout, повернення на LoginScreen.
+
+  Додаткові екрани (за наявності часу/пріоритету — не блокери MVP):
+    MyInspections / InspectionDetail — перевірки контролюючих органів
+    з рівнем ризику (low/medium/high/critical).
+    RegistrySearch — пошук у державних реєстрах (форма пошуку + результати).
+    BureauScreen — перевірка кредитної історії через бюро.
+    ScannerScreen — сканування документів камерою (CameraX +
+    обробка/обрізка сторінки).
+
+5.3 РОЛЬ "АДМІНІСТРАТОР" — Bottom nav: Панель / Клієнти / Чати
+
+  AdminDashboard (Панель)
+    Заголовок "Адмін-панель" (28sp bold).
+    Ряд 3 stat-карток: Клієнтів / Звернень / Чатів.
+    Alert-банери: непрочитані повідомлення, нові звернення.
+    Секція "ОСТАННІ ЧАТИ": список LexListRow (аватар клієнта, ім'я,
+    останнє повідомлення, badge непрочитаних — кругла міні-плашка
+    Danger кольору з числом), клік → ChatScreen для цього клієнта.
+
+  ClientsList (Клієнти)
+    Поле пошуку (placeholder "Пошук за іменем або телефоном...").
+    Список LexListRow: аватар, ім'я, дата реєстрації зліва,
+    номер телефону праворуч (mono шрифт, Primary колір).
+    Клік → AdminClientDetail.
+
+  Додаткові екрани (не блокери MVP):
+    AdminClientDetail — деталі клієнта + список його справ.
+    AdminCaseDetail — деталі справи з боку адміністратора (керування
+    статусом, додавання подій хронології).
+    CreateInvoice — форма створення рахунку (клієнт, послуга, сума,
+    дата, кнопка "Створити").
+    AdminChat — той самий ChatScreen компонент, параметризований chatId.
+
+════════════════════════════════════════════════════════════════
+6. МОДЕЛЬ ДАНИХ (Firestore, орієнтовна схема)
+════════════════════════════════════════════════════════════════
+
+  users/{uid}
+    role: "admin" | "client"
+    name: String
+    phone: String
+    createdAt: Timestamp
+
+  cases/{caseId}
+    clientId: String (ref users)
+    title: String
+    court: String
+    caseNumber: String            // "№ 761/2024"
+    status: String                // "Розглядається" | "Очікує рішення" | "Вирішено"
+    category: String
+    instance: String
+    progress: Int                 // 0..100
+    nextHearing: Timestamp?
+    timeline: [{ date: Timestamp, actor: String, text: String }]
+
+  invoices/{invoiceId}
+    clientId: String
+    title: String
+    number: String
+    date: Timestamp
+    amount: Number
+    status: String                 // "pending" | "paid" | "overdue"
+
+  documents/{documentId}
+    clientId: String
+    caseId: String?
+    fileName: String
+    fileUrl: String (Storage path)
+    sizeBytes: Number
+    uploadedAt: Timestamp
+
+  inspections/{inspectionId}
+    clientId: String
+    organ: String
+    risk: String                   // "low" | "medium" | "high" | "critical"
+    date: Timestamp
+
+  chats/{chatId}
+    clientId: String
+    adminId: String
+    lastMessage: String
+    lastMessageAt: Timestamp
+    unreadCountAdmin: Int
+    unreadCountClient: Int
+
+  chats/{chatId}/messages/{messageId}
+    senderId: String
+    text: String
+    timestamp: Timestamp
+
+════════════════════════════════════════════════════════════════
+7. КОНТЕНТ, ЛОКАЛІЗАЦІЯ, ФОРМАТУВАННЯ
+════════════════════════════════════════════════════════════════
+
+  • Усі UI-рядки — через strings.xml (res/values-uk/strings.xml як
+    основний, без хардкоду тексту в Composable).
+  • Мова: тільки українська. Технічні статус-ключі "pending"/"paid"/
+    "overdue" можна лишити як внутрішні ідентифікатори, але UI-текст
+    статусу — локалізований ("Очікує оплати"/"Оплачено"/"Просрочено").
+  • Дати: формат "dd MMM yyyy" з укр. назвами місяців ("12 трав 2025")
+    у списках; "dd.MM.yyyy HH:mm" у хронології подій ("12.03.2025 10:00").
+  • Гроші: символ "₴" перед сумою, пробіл як розділювач тисяч
+    ("₴24 500"). Формат: NumberFormat з Locale("uk","UA").
+  • Номери справ: "№ 761/2024" (кирилична позначка номера + рік).
+  • Телефони: формат з пробілами "+380 67 904 09 72".
+  • Функціональні емодзі-іконки (не декоративні — частина навігації):
+      ⚖ Справи   🔍 Перевірки   🗂 Реєстри   👨‍⚖️ Бюро
+      💬 Чат      📄 Документи   💰 Рахунки   👤 Профіль
+      🏠 Головна  📊 Панель      👥 Клієнти
+    Використовувати системний емодзі-рендерер Android (не завантажувати
+    emoji-font окремо) або замінити на vector-іконки Material Symbols
+    еквівалентного значення, якщо потрібна пікселева точність — але
+    зберегти семантику й розташування як у макеті.
+  • Тон повідомлень про помилки: прямий, без вибачень: "Невірний код",
+    "Не вдалося надіслати SMS", "Немає активних справ".
+  • Порожні стани: одна коротка фраза без ілюстрації ("Немає активних
+    справ", "Немає рахунків").
+
+════════════════════════════════════════════════════════════════
+8. ДИЗАЙН-РЕФЕРЕНСИ (додати в контекст Android Studio AI-асистента)
+════════════════════════════════════════════════════════════════
+
+  colors_and_type.css          — повний список CSS-токенів (переклад у
+                                   Color.kt/Type.kt/Shape.kt)
+  design/tokens.json           — той самий набір у JSON (v3.0.0)
+  assets/logo.png              — знак бренду (імпортувати як vector
+                                   drawable або растровий mipmap/app icon)
+  ui_kits/lextrack_app/index.html — інтерактивний HTML-прототип з
+                                   фреймами iOS + Android — точний
+                                   референс макета кожного екрана
+  preview/*.html               — окремі специфікації компонентів
+                                   (buttons, cards, badges, alert-banners,
+                                   inputs, avatars, chat-bubbles, progress-tabs)
+
+════════════════════════════════════════════════════════════════
+9. КРИТЕРІЇ ГОТОВНОСТІ (Definition of Done)
+════════════════════════════════════════════════════════════════
+
+  [ ] MaterialTheme (ColorScheme, Typography, Shapes) відповідає
+      токенам розділу 3 без хардкоду hex/sp/dp у Composable-файлах.
+  [ ] LoginScreen повністю реалізований з двоетапним SMS-флоу,
+      підключений до Firebase Phone Auth (реальна відправка/перевірка).
+  [ ] Обидві ролі мають робочу bottom-навігацію з усіма екранами
+      розділу 5.1–5.3 (мінімум ті, що позначені як MVP, без "додаткові").
+  [ ] Кожен компонент розділу 4 реалізований як окремий reusable
+      Composable у ui/components/, з preview-функціями (@Preview)
+      для кожного варіанту стану.
+  [ ] Дані для дашбордів і списків читаються з Firestore через
+      Repository + ViewModel (StateFlow), а не хардкодяться в UI.
+  [ ] Жодного тексту англійською в кінцевому UI (окрім допустимих
+      технічних ідентифікаторів статусів, якщо вирішено їх не
+      локалізувати — але тоді видимий текст статусу все одно українською).
+  [ ] Всі інтерактивні елементи мають hit-target ≥ 44dp.
+  [ ] Застосунок збирається й запускається на emulator API 26+ без
+      крашів на кожному з реалізованих екранів.
+  [ ] Push-сповіщення (FCM) інтегровані на рівні прийому токена і
+      базового показу сповіщення (детальна логіка — окремий етап).
+
+════════════════════════════════════════════════════════════════
+10. ПОВНИЙ ПЕРЕЛІК СТОРІНОК (ФАЙЛОВА СТРУКТУРА ПРОЄКТУ)
+════════════════════════════════════════════════════════════════
+Кожна сторінка (Screen) — окремий Composable-файл у своєму пакеті.
+Назви файлів і шляхи нижче — рекомендована структура, якої треба
+дотримуватись, щоб код був передбачуваним і легко навігованим.
+
+  app/src/main/java/com/lextrack/
+  │
+  ├── ui/
+  │   ├── theme/
+  │   │   ├── Color.kt              — усі кольори з розділу 3.1–3.6
+  │   │   ├── Type.kt               — типографічна шкала з розділу 3.7
+  │   │   ├── Shape.kt              — радіуси з розділу 3.9
+  │   │   ├── Dimens.kt             — spacing-шкала з розділу 3.8
+  │   │   └── LexTrackTheme.kt      — MaterialTheme wrapper
+  │   │
+  │   ├── components/               — розділ 4, по одному файлу на компонент
+  │   │   ├── LexButton.kt
+  │   │   ├── LexInput.kt
+  │   │   ├── LexBadge.kt
+  │   │   ├── LexCard.kt
+  │   │   ├── LexAlertBanner.kt
+  │   │   ├── LexStatCard.kt
+  │   │   ├── LexAvatar.kt
+  │   │   ├── LexProgressBar.kt
+  │   │   ├── LexChatBubble.kt
+  │   │   ├── LexBottomNav.kt
+  │   │   ├── LexSectionLabel.kt
+  │   │   ├── LexFilterTabs.kt
+  │   │   └── LexListRow.kt         — рядок списку (аватар+назва+підпис+право)
+  │   │
+  │   ├── screens/
+  │   │   ├── shared/
+  │   │   │   ├── login/
+  │   │   │   │   ├── LoginScreen.kt
+  │   │   │   │   └── LoginViewModel.kt
+  │   │   │   └── chat/
+  │   │   │       ├── ChatScreen.kt
+  │   │   │       └── ChatViewModel.kt
+  │   │   │
+  │   │   ├── client/
+  │   │   │   ├── dashboard/
+  │   │   │   │   ├── ClientDashboardScreen.kt
+  │   │   │   │   └── ClientDashboardViewModel.kt
+  │   │   │   ├── cases/
+  │   │   │   │   ├── MyCasesScreen.kt
+  │   │   │   │   ├── CaseDetailScreen.kt
+  │   │   │   │   └── CasesViewModel.kt
+  │   │   │   ├── documents/
+  │   │   │   │   ├── MyDocumentsScreen.kt
+  │   │   │   │   └── DocumentsViewModel.kt
+  │   │   │   ├── invoices/
+  │   │   │   │   ├── MyInvoicesScreen.kt
+  │   │   │   │   └── InvoicesViewModel.kt
+  │   │   │   ├── profile/
+  │   │   │   │   └── ProfileScreen.kt
+  │   │   │   └── extra/            — не блокери MVP, розділ 5.2
+  │   │   │       ├── MyInspectionsScreen.kt
+  │   │   │       ├── InspectionDetailScreen.kt
+  │   │   │       ├── RegistrySearchScreen.kt
+  │   │   │       ├── BureauScreen.kt
+  │   │   │       └── ScannerScreen.kt
+  │   │   │
+  │   │   └── admin/
+  │   │       ├── dashboard/
+  │   │       │   ├── AdminDashboardScreen.kt
+  │   │       │   └── AdminDashboardViewModel.kt
+  │   │       ├── clients/
+  │   │       │   ├── ClientsListScreen.kt
+  │   │       │   ├── AdminClientDetailScreen.kt
+  │   │       │   └── ClientsViewModel.kt
+  │   │       └── extra/            — не блокери MVP, розділ 5.3
+  │   │           ├── AdminCaseDetailScreen.kt
+  │   │           ├── CreateInvoiceScreen.kt
+  │   │           └── AdminChatScreen.kt   (обгортка над ChatScreen)
+  │   │
+  │   └── navigation/
+  │       ├── NavGraph.kt           — верхній NavHost (Login → RoleGraph)
+  │       ├── ClientNavGraph.kt     — вкладений граф + LexBottomNav (4 таби)
+  │       └── AdminNavGraph.kt      — вкладений граф + LexBottomNav (3 таби)
+  │
+  ├── data/
+  │   ├── model/                    — data class на кожну колекцію розділу 6
+  │   │   ├── User.kt
+  │   │   ├── Case.kt
+  │   │   ├── Invoice.kt
+  │   │   ├── LexDocument.kt
+  │   │   ├── Inspection.kt
+  │   │   ├── Chat.kt
+  │   │   └── Message.kt
+  │   └── repository/
+  │       ├── AuthRepository.kt
+  │       ├── CasesRepository.kt
+  │       ├── InvoicesRepository.kt
+  │       ├── DocumentsRepository.kt
+  │       ├── InspectionsRepository.kt
+  │       ├── ClientsRepository.kt
+  │       └── ChatRepository.kt
+  │
+  └── MainActivity.kt
+
+────────────────────────────────────────────────────────────────
+10.1 ВІДПОВІДНІСТЬ "СТОРІНКА → ЩО НА НІЙ Є" (короткий довідник)
+────────────────────────────────────────────────────────────────
+  LoginScreen              → крок 1 (телефон) / крок 2 (SMS-код)
+  ChatScreen               → список бульбашок + поле вводу
+  ClientDashboardScreen    → привітання, alert-банери, 3 stat-картки,
+                              сітка швидкого доступу (6 іконок),
+                              список активних справ
+  MyCasesScreen            → пошук + список карток справ
+  CaseDetailScreen         → метадані + прогрес + хронологія подій
+  MyDocumentsScreen        → список файлів
+  MyInvoicesScreen         → сума до сплати + фільтр-таби + список
+  ProfileScreen            → аватар + дані + вихід
+  AdminDashboardScreen     → 3 stat-картки + alert-банери + останні чати
+  ClientsListScreen        → пошук + список клієнтів
+  AdminClientDetailScreen  → дані клієнта + його справи
+  CreateInvoiceScreen      → форма створення рахунку
+  (extra-екрани клієнта/адміна — розділи 5.2/5.3, не блокери MVP)
+
+════════════════════════════════════════════════════════════════
+11. РОЗМІЩЕННЯ ІКОНОК/ЗОБРАЖЕНЬ (RESOURCE MAPPING)
+════════════════════════════════════════════════════════════════
+Усі готові графічні матеріали розробленої дизайн-системи лежать у
+цьому проєкті дизайн-системи за шляхами нижче. Перед перенесенням
+в Android Studio конвертувати растрові PNG у векторні drawable
+(де можливо) або покласти як є в mipmap/drawable з кількома
+щільностями (mdpi/hdpi/xhdpi/xxhdpi/xxxhdpi).
+
+11.1 Логотип бренду
+  Джерело:      assets/logo.png (знак — лицар на коні, тил #2A8FA8)
+  Куди класти:
+    • app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml +
+      mipmap-*/ic_launcher_foreground.png  — іконка застосунку
+      (адаптивна іконка: логотип-знак на білому/прозорому фоні)
+    • app/src/main/res/drawable/ic_logo_mark.xml — векторизований
+      знак для використання в LoginScreen (SVG → Android Vector
+      Drawable через Android Studio "New > Vector Asset > Local file")
+    • Текстова частина "LexTrack" НЕ растеризується — рендериться
+      як Text() з Type.kt (шрифт 800/Primary), поруч з ic_logo_mark
+      у Composable LexLogo (кладемо в ui/components/LexLogo.kt)
+
+11.2 Функціональні іконки навігації (емодзі → або vector-заміна)
+  Джерело макета: ui_kits/lextrack_app/index.html, preview/icons.html
+  Для кожної позначено емодзі з макета і рекомендований Material
+  Symbols еквівалент, якщо потрібна векторна заміна замість емодзі:
+
+    Іконка   Призначення         Де використовується         Vector-заміна (Material Symbols)
+    ⚖        Справи              швидкий доступ, bottom nav   gavel / balance
+    🔍        Перевірки           швидкий доступ               search / fact_check
+    🗂        Реєстри             швидкий доступ               folder_open
+    👨‍⚖️       Бюро                швидкий доступ               account_balance
+    💬        Чат                 швидкий доступ, bottom nav   chat_bubble
+    📄        Документи           швидкий доступ, список файлів description
+    💰        Рахунки             stat-картка                  payments
+    👤        Профіль             bottom nav (клієнт)          person
+    🏠        Головна             bottom nav (клієнт)          home
+    📊        Панель              bottom nav (адмін)           dashboard
+    👥        Клієнти             bottom nav (адмін)           groups
+
+  Куди класти vector-іконки (якщо обрано заміну на Material Symbols
+  замість емодзі):
+    app/src/main/res/drawable/ic_scale.xml         (⚖ Справи)
+    app/src/main/res/drawable/ic_search.xml        (🔍 Перевірки)
+    app/src/main/res/drawable/ic_folder.xml        (🗂 Реєстри)
+    app/src/main/res/drawable/ic_bureau.xml        (👨‍⚖️ Бюро)
+    app/src/main/res/drawable/ic_chat.xml          (💬 Чат)
+    app/src/main/res/drawable/ic_document.xml      (📄 Документи)
+    app/src/main/res/drawable/ic_payments.xml      (💰 Рахунки)
+    app/src/main/res/drawable/ic_profile.xml       (👤 Профіль)
+    app/src/main/res/drawable/ic_home.xml          (🏠 Головна)
+    app/src/main/res/drawable/ic_dashboard.xml     (📊 Панель)
+    app/src/main/res/drawable/ic_clients.xml       (👥 Клієнти)
+  Імпортувати через Android Studio: File > New > Vector Asset >
+  Clip Art, обрати відповідну Material Symbols іконку (Outlined
+  стиль, вага Regular), tint = None (колір задається у Composable
+  через Color.kt залежно від активного/неактивного стану).
+
+  Якщо ЗАЛИШАЄМО емодзі (простіший шлях, відповідає макету 1:1):
+  — жодних drawable-файлів не потрібно, іконка передається як
+  String у параметр icon: String компонентів LexStatCard/
+  LexBottomNav/кнопок швидкого доступу, рендериться через Text().
+  Це дефолтний підхід згідно розділу 7 — використовувати, якщо
+  замовник не вимагає векторної заміни.
+
+11.3 Іконки системних дій (не з дизайн-макета, стандартні для Android)
+  Куди класти:  app/src/main/res/drawable/
+    ic_back.xml          — кнопка "назад" в AppBar (стрілка ‹)
+                            Material Symbols: arrow_back_ios / arrow_back
+    ic_send.xml          — кнопка відправки повідомлення в ChatScreen
+                            Material Symbols: send / arrow_upward
+    ic_chevron_right.xml — шеврон "›" у списках (документи, клієнти)
+                            Material Symbols: chevron_right
+    ic_search_field.xml  — лупа всередині LexInput для полів пошуку
+                            Material Symbols: search (18dp, tint=Secondary)
+  Ці іконки використовуються як leadingIcon/trailingIcon у LexInput
+  та IconButton у AppBar/LexListRow — не мають брендового кольору,
+  завжди Text tertiary (#7C8084) або Text secondary (#5C6164).
+
+11.4 Растрові макети-референси (не для продакшн-коду, лише контекст)
+  mockups/*.png, assets/mockups/*.png — старі скріншоти з gold-
+    палітри V1, НЕ переносити в Android-проєкт, використовувати
+    тільки як історичний контекст структури екранів, якщо основний
+    HTML-прототип (ui_kits/lextrack_app/index.html) чогось не покриває.
+
+11.5 Загальне правило іменування ресурсів
+  Формат: ic_<назва>.xml для векторних іконок, img_<назва>.png/webp
+  для растрових зображень, ic_launcher* — зарезервовано під іконку
+  застосунку. Усі іконки — у drawable/ (без щільностей, бо векторні),
+  усі растрові зображення — у drawable-mdpi/-hdpi/-xhdpi/-xxhdpi/
+  -xxxhdpi з однаковим ім'ям файлу в кожній.
+
+════════════════════════════════════════════════════════════════
+КІНЕЦЬ ДОКУМЕНТА
+════════════════════════════════════════════════════════════════
